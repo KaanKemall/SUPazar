@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "139941340879",
+    "project_id": "supazar",
+    "storage_bucket": "supazar.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:139941340879:android:e2211432b95f8f024039ba",
+        "android_client_info": {
+          "package_name": "edu.sabanciuniv.supazar"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC76A9Ue4mJwlmoNGHNqKe8gk8eUtTj0Ys"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

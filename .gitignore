@@ -93,10 +93,6 @@ app.*.map.json
 # Web related
 lib/generated_plugin_registrant.dart
 
-# Firebase config files with private keys
-**/android/app/google-services.json
-**/ios/Runner/GoogleService-Info.plist
-lib/firebase_options.dart
 
 # Exceptions to above rules.
 !**/ios/**/default.mode1v3
