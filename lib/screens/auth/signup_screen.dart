@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../routes/app_routes.dart';
+import '../../providers/auth_provider.dart';
+
 import '../../utils/app_spacing.dart';
 import '../../utils/app_text_styles.dart';
 import '../../utils/validators.dart';
 import '../../widgets/app_text_field.dart';
+import '../../widgets/form_error_banner.dart';
 import '../../widgets/responsive_center.dart';
 
-/// Screen 2: Sign Up. UI only in Step 2, no real account is created.
+/// Screen 2: Sign Up. Creates a Firebase Auth account and saves the
+/// profile (name, email, phone) to Firestore as users/{uid}.
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
 
@@ -22,6 +26,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
+  String? _error;
 
   @override
   void dispose() {
@@ -39,13 +44,30 @@ class _SignUpScreenState extends State<SignUpScreen> {
     return null;
   }
 
-  void _createAccount() {
+  Future<void> _createAccount() async {
+    FocusScope.of(context).unfocus();
+    setState(() => _error = null);
     if (!_formKey.currentState!.validate()) return;
-    Navigator.pushNamedAndRemoveUntil(context, AppRoutes.main, (_) => false);
+    final error = await context.read<AuthProvider>().signUp(
+      name: _nameController.text,
+      email: _emailController.text,
+      password: _passwordController.text,
+      phone: _phoneController.text,
+    );
+    if (!mounted) return;
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    // The AuthGate under this screen now shows the main tabs.
+    Navigator.popUntil(context, (route) => route.isFirst);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Welcome to SUPazar!')));
   }
 
   @override
   Widget build(BuildContext context) {
+    final busy = context.select<AuthProvider, bool>((a) => a.isBusy);
     return Scaffold(
       appBar: AppBar(title: const Text('Sign up')),
       body: SafeArea(
@@ -108,10 +130,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     prefixIcon: Icons.lock_outline,
                     validator: _validateConfirm,
                   ),
+                  if (_error != null) FormErrorBanner(message: _error!),
                   AppSpacing.gapSm,
                   FilledButton(
-                    onPressed: _createAccount,
-                    child: const Text('Create account'),
+                    onPressed: busy ? null : _createAccount,
+                    child: busy
+                        ? const SizedBox.square(
+                            dimension: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Create account'),
                   ),
                   AppSpacing.gapSm,
                   Wrap(

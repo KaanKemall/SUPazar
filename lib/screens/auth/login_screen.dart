@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../providers/auth_provider.dart';
 
 import '../../routes/app_routes.dart';
 import '../../utils/app_spacing.dart';
 import '../../utils/app_text_styles.dart';
 import '../../utils/validators.dart';
 import '../../widgets/app_text_field.dart';
+import '../../widgets/form_error_banner.dart';
 import '../../widgets/responsive_center.dart';
 
-/// Screen 1: Login. UI only in Step 2, any valid email/password logs in.
+/// Screen 1: Login with Firebase Authentication (email and password).
+/// On success the AuthGate switches to the main tabs by itself.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -20,6 +25,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _hidePassword = true;
+  String? _error;
 
   @override
   void dispose() {
@@ -28,13 +34,21 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _login() {
+  Future<void> _login() async {
+    FocusScope.of(context).unfocus();
+    setState(() => _error = null);
     if (!_formKey.currentState!.validate()) return;
-    Navigator.pushReplacementNamed(context, AppRoutes.main);
+    final error = await context.read<AuthProvider>().signIn(
+      _emailController.text,
+      _passwordController.text,
+    );
+    if (!mounted || error == null) return;
+    setState(() => _error = error);
   }
 
   @override
   Widget build(BuildContext context) {
+    final busy = context.select<AuthProvider, bool>((a) => a.isBusy);
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -92,8 +106,17 @@ class _LoginScreenState extends State<LoginScreen> {
                           setState(() => _hidePassword = !_hidePassword),
                     ),
                   ),
+                  if (_error != null) FormErrorBanner(message: _error!),
                   AppSpacing.gapSm,
-                  FilledButton(onPressed: _login, child: const Text('Log in')),
+                  FilledButton(
+                    onPressed: busy ? null : _login,
+                    child: busy
+                        ? const SizedBox.square(
+                            dimension: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Log in'),
+                  ),
                   AppSpacing.gapMd,
                   Wrap(
                     alignment: WrapAlignment.center,

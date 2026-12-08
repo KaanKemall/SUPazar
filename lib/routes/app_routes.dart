@@ -1,30 +1,28 @@
 import 'package:flutter/material.dart';
 
-import '../screens/auth/login_screen.dart';
+import '../screens/auth/auth_gate.dart';
 import '../screens/auth/signup_screen.dart';
 import '../screens/listing/listing_detail_screen.dart';
 import '../screens/listing/listing_form_screen.dart';
-import '../screens/main_shell.dart';
 
 /// Named routes of the app. Screens navigate with
 /// Navigator.pushNamed(context, AppRoutes.xxx, arguments: ...).
+///
+/// The root route is the AuthGate: it shows the Login screen when nobody is
+/// signed in and the main tabs otherwise, so after logout there is no
+/// protected screen left to go back to.
 class AppRoutes {
   AppRoutes._();
 
-  static const String login = '/';
+  static const String root = '/';
   static const String signUp = '/signup';
-  static const String main = '/main';
   static const String listingDetail = '/listing';
   static const String editListing = '/listing/edit';
 
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
-      case login:
-        return _page(const LoginScreen(), settings);
       case signUp:
         return _page(const SignUpScreen(), settings);
-      case main:
-        return _page(const MainShell(), settings);
       case listingDetail:
         return _page(
           ListingDetailScreen(listingId: settings.arguments as String),
@@ -36,7 +34,7 @@ class AppRoutes {
           settings,
         );
       default:
-        return _page(const LoginScreen(), settings);
+        return _page(const AuthGate(), settings);
     }
   }
 
