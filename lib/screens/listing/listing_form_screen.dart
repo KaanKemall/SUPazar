@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../data/listing_store.dart';
-import '../../data/sample_data.dart';
 import '../../models/category.dart';
 import '../../models/listing.dart';
+import '../../providers/listing_provider.dart';
 import '../../utils/app_spacing.dart';
 import '../../utils/app_text_styles.dart';
+import '../../utils/demo_photos.dart';
 import '../../utils/formatters.dart';
 import '../../utils/validators.dart';
 import '../../widgets/app_text_field.dart';
@@ -14,7 +15,8 @@ import '../../widgets/photo_picker_row.dart';
 import '../../widgets/responsive_center.dart';
 
 /// Screen 5 / 5b: Post Listing and Edit Listing share this form.
-/// With a [listingId] it edits that listing, otherwise it creates a new one.
+/// With a [listingId] it edits that listing (update in Firestore),
+/// otherwise it creates a new one (add to Firestore).
 class ListingFormScreen extends StatefulWidget {
   const ListingFormScreen({super.key, this.listingId, this.onPublished});
 
@@ -28,7 +30,6 @@ class ListingFormScreen extends StatefulWidget {
 }
 
 class _ListingFormScreenState extends State<ListingFormScreen> {
-  final _store = ListingStore.instance;
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
@@ -36,6 +37,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
   ListingCategory? _category;
   List<String> _photos = [];
   Listing? _editing;
+  bool _saving = false;
 
   bool get _isEdit => _editing != null;
 
@@ -43,7 +45,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
   void initState() {
     super.initState();
     if (widget.listingId != null) {
-      _editing = _store.findById(widget.listingId!);
+      _editing = context.read<ListingProvider>().findById(widget.listingId!);
       final l = _editing;
       if (l != null) {
         _titleController.text = l.title;
@@ -64,9 +66,9 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
   }
 
   void _addPhoto() {
-    final next = SampleData.demoPhotos.firstWhere(
+    final next = DemoPhotos.all.firstWhere(
       (p) => !_photos.contains(p),
-      orElse: () => SampleData.demoPhotos.first,
+      orElse: () => DemoPhotos.all.first,
     );
     setState(() => _photos.add(next));
   }
@@ -98,8 +100,12 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
     );
     if (!confirmed || !mounted) return;
 
+    final provider = context.read<ListingProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _saving = true);
+    final String? error;
     if (_isEdit) {
-      _store.update(
+      error = await provider.update(
         _editing!.copyWith(
           title: title,
           description: _descriptionController.text.trim(),
@@ -108,17 +114,26 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
           imageUrls: _photos,
         ),
       );
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Listing updated')));
     } else {
-      _store.add(
+      error = await provider.add(
         title: title,
         description: _descriptionController.text.trim(),
         price: price,
         category: _category!,
         imageUrls: _photos,
       );
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+
+    if (error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    if (_isEdit) {
+      Navigator.pop(context);
+      messenger.showSnackBar(const SnackBar(content: Text('Listing updated')));
+    } else {
       _resetForm();
       widget.onPublished?.call();
     }
@@ -199,8 +214,13 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                 ),
                 AppSpacing.gapLg,
                 FilledButton(
-                  onPressed: _submit,
-                  child: Text(_isEdit ? 'Save' : 'Publish'),
+                  onPressed: _saving ? null : _submit,
+                  child: _saving
+                      ? const SizedBox.square(
+                          dimension: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(_isEdit ? 'Save' : 'Publish'),
                 ),
                 AppSpacing.gapMd,
               ],

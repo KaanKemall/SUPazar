@@ -7,7 +7,7 @@ import '../utils/app_text_styles.dart';
 import 'listing_image.dart';
 
 /// Row of up to 3 photo thumbnails with remove buttons and an "add" tile.
-/// In Step 2 "add" picks a demo photo; camera/gallery comes in Step 3.
+/// "Add" picks the next demo photo (see utils/demo_photos.dart).
 class PhotoPickerRow extends StatelessWidget {
   const PhotoPickerRow({
     super.key,
