@@ -1,57 +1,61 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../data/listing_store.dart';
 import '../../models/listing.dart';
+import '../../providers/listing_provider.dart';
 import '../../routes/app_routes.dart';
 import '../../utils/app_spacing.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/load_state_view.dart';
 import '../../widgets/my_listing_card.dart';
 import '../../widgets/responsive_center.dart';
 
 /// Screen 6: My Listings. The user's own listings in Active and Sold tabs,
-/// each card can be edited, marked as sold or deleted.
+/// each card can be edited, marked as sold or deleted. Only listings whose
+/// sellerId is the signed-in user's uid are shown here.
 class MyListingsScreen extends StatelessWidget {
   const MyListingsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final store = ListingStore.instance;
-    return ListenableBuilder(
-      listenable: store,
-      builder: (context, _) {
-        final active = store.myListings(sold: false);
-        final sold = store.myListings(sold: true);
-        return DefaultTabController(
-          length: 2,
-          child: Scaffold(
-            appBar: AppBar(
-              automaticallyImplyLeading: false,
-              title: const Text('My listings'),
-              bottom: TabBar(
-                tabs: [
-                  Tab(text: 'Active (${active.length})'),
-                  Tab(text: 'Sold (${sold.length})'),
-                ],
-              ),
-            ),
-            body: TabBarView(
-              children: [
-                _ListingList(
-                  listings: active,
-                  emptyTitle: 'No active listings',
-                  emptyMessage: 'Tap Post to sell something.',
-                ),
-                _ListingList(
-                  listings: sold,
-                  emptyTitle: 'Nothing sold yet',
-                  emptyMessage: 'Listings you mark as sold appear here.',
-                ),
-              ],
-            ),
+    final provider = context.watch<ListingProvider>();
+    final ready = provider.status == LoadStatus.ready;
+    final active = provider.myListings(sold: false);
+    final sold = provider.myListings(sold: true);
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          title: const Text('My listings'),
+          bottom: TabBar(
+            tabs: [
+              Tab(text: ready ? 'Active (${active.length})' : 'Active'),
+              Tab(text: ready ? 'Sold (${sold.length})' : 'Sold'),
+            ],
           ),
-        );
-      },
+        ),
+        body: LoadStateView(
+          status: provider.status,
+          errorMessage: provider.errorMessage,
+          onRetry: provider.retry,
+          child: TabBarView(
+            children: [
+              _ListingList(
+                listings: active,
+                emptyTitle: 'No active listings',
+                emptyMessage: 'Tap Post to sell something.',
+              ),
+              _ListingList(
+                listings: sold,
+                emptyTitle: 'Nothing sold yet',
+                emptyMessage: 'Listings you mark as sold appear here.',
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -71,37 +75,49 @@ class _ListingList extends StatelessWidget {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete listing?',
-      message: '"${listing.title}" will be removed. This can\'t be undone.',
+      message: '"${listing.title}" will be removed for everyone.',
       confirmLabel: 'Delete',
       destructive: true,
     );
     if (!confirmed || !context.mounted) return;
 
-    final store = ListingStore.instance;
-    final index = store.remove(listing.id);
-    ScaffoldMessenger.of(context)
+    final provider = context.read<ListingProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await provider.delete(listing);
+    messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: const Text('Listing deleted'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () => store.restore(listing, index),
-          ),
+          content: Text(error ?? 'Listing deleted'),
+          action: error != null
+              ? null
+              : SnackBarAction(
+                  label: 'Undo',
+                  onPressed: () async {
+                    final undoError = await provider.restore(listing);
+                    if (undoError != null) {
+                      messenger.showSnackBar(
+                        SnackBar(content: Text(undoError)),
+                      );
+                    }
+                  },
+                ),
         ),
       );
   }
 
-  void _toggleSold(BuildContext context, Listing listing) {
-    ListingStore.instance.toggleSold(listing.id);
-    ScaffoldMessenger.of(context)
+  Future<void> _toggleSold(BuildContext context, Listing listing) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await context.read<ListingProvider>().toggleSold(listing);
+    messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
-            listing.isSold
-                ? '"${listing.title}" is active again'
-                : '"${listing.title}" marked as sold',
+            error ??
+                (listing.isSold
+                    ? '"${listing.title}" is active again'
+                    : '"${listing.title}" marked as sold'),
           ),
         ),
       );
