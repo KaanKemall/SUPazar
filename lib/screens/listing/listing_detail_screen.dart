@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../data/listing_store.dart';
+import '../../providers/listing_provider.dart';
 import '../../models/listing.dart';
 import '../../routes/app_routes.dart';
 import '../../utils/app_colors.dart';
@@ -10,9 +11,11 @@ import '../../utils/app_text_styles.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/info_row.dart';
 import '../../widgets/listing_image.dart';
+import '../../widgets/load_state_view.dart';
 import '../../widgets/responsive_center.dart';
 
 /// Screen 4: Listing Detail. Photos, price, description and seller contact.
+/// Reads the listing from ListingProvider, so edits show up right away.
 class ListingDetailScreen extends StatefulWidget {
   const ListingDetailScreen({super.key, required this.listingId});
 
@@ -23,7 +26,6 @@ class ListingDetailScreen extends StatefulWidget {
 }
 
 class _ListingDetailScreenState extends State<ListingDetailScreen> {
-  final _store = ListingStore.instance;
   int _photoIndex = 0;
 
   Future<void> _launch(Uri uri) async {
@@ -81,135 +83,142 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _store,
-      builder: (context, _) {
-        final listing = _store.findById(widget.listingId);
-        if (listing == null) {
-          return Scaffold(
-            appBar: AppBar(),
-            body: const Center(child: Text('This listing was removed.')),
-          );
-        }
-        final isMine = listing.seller.id == _store.currentUser.id;
-        final photos = listing.imageUrls.isEmpty
-            ? <String?>[null]
-            : listing.imageUrls;
+    final provider = context.watch<ListingProvider>();
+    if (provider.status != LoadStatus.ready) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Listing')),
+        body: LoadStateView(
+          status: provider.status,
+          errorMessage: provider.errorMessage,
+          onRetry: provider.retry,
+          child: const SizedBox.shrink(),
+        ),
+      );
+    }
+    final listing = provider.findById(widget.listingId);
+    if (listing == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: Text('This listing was removed.')),
+      );
+    }
+    final isMine = provider.isMine(listing);
+    final photos = listing.imageUrls.isEmpty
+        ? <String?>[null]
+        : listing.imageUrls;
 
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Listing'),
-            actions: [
-              if (isMine)
-                IconButton(
-                  tooltip: 'Edit listing',
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () => Navigator.pushNamed(
-                    context,
-                    AppRoutes.editListing,
-                    arguments: listing.id,
-                  ),
-                ),
-            ],
-          ),
-          body: SingleChildScrollView(
-            child: ResponsiveCenter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AspectRatio(
-                    aspectRatio: 4 / 3,
-                    child: PageView.builder(
-                      itemCount: photos.length,
-                      onPageChanged: (i) => setState(() => _photoIndex = i),
-                      itemBuilder: (_, i) => ListingImage(source: photos[i]),
-                    ),
-                  ),
-                  if (photos.length > 1)
-                    _PageDots(count: photos.length, active: _photoIndex),
-                  Padding(
-                    padding: AppSpacing.screenPadding,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (listing.isSold)
-                          const Chip(
-                            label: Text('SOLD'),
-                            backgroundColor: AppColors.soldBadge,
-                            labelStyle: TextStyle(color: Colors.white),
-                          ),
-                        Text(listing.title, style: AppTextStyles.heading),
-                        AppSpacing.gapXs,
-                        Text(
-                          Formatters.price(listing.price),
-                          style: AppTextStyles.priceLarge,
-                        ),
-                        Text(
-                          '${listing.category.label} · posted '
-                          '${Formatters.timeAgo(listing.createdAt).toLowerCase()}',
-                          style: AppTextStyles.caption,
-                        ),
-                        AppSpacing.gapLg,
-                        const Text(
-                          'Description',
-                          style: AppTextStyles.sectionLabel,
-                        ),
-                        AppSpacing.gapXs,
-                        Text(
-                          listing.description.isEmpty
-                              ? 'No description.'
-                              : listing.description,
-                          style: AppTextStyles.body,
-                        ),
-                        AppSpacing.gapLg,
-                        const Text('Seller', style: AppTextStyles.sectionLabel),
-                        Card(
-                          child: Padding(
-                            padding: AppSpacing.cardPadding,
-                            child: Column(
-                              children: [
-                                InfoRow(
-                                  icon: Icons.person_outline,
-                                  label: 'Name',
-                                  value: listing.seller.name,
-                                ),
-                                if (listing.seller.phone != null)
-                                  InfoRow(
-                                    icon: Icons.phone_outlined,
-                                    label: 'Phone',
-                                    value: listing.seller.phone!,
-                                  ),
-                                InfoRow(
-                                  icon: Icons.email_outlined,
-                                  label: 'Email',
-                                  value: listing.seller.email,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        AppSpacing.gapLg,
-                        if (!isMine && !listing.isSold)
-                          FilledButton.icon(
-                            onPressed: () => _showContactSheet(listing),
-                            icon: const Icon(Icons.chat_bubble_outline),
-                            label: const Text('Contact seller'),
-                          ),
-                        if (isMine)
-                          const Text(
-                            'This is your listing. Use the edit button to change it.',
-                            style: AppTextStyles.caption,
-                          ),
-                        AppSpacing.gapLg,
-                      ],
-                    ),
-                  ),
-                ],
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Listing'),
+        actions: [
+          if (isMine)
+            IconButton(
+              tooltip: 'Edit listing',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => Navigator.pushNamed(
+                context,
+                AppRoutes.editListing,
+                arguments: listing.id,
               ),
             ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        child: ResponsiveCenter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 4 / 3,
+                child: PageView.builder(
+                  itemCount: photos.length,
+                  onPageChanged: (i) => setState(() => _photoIndex = i),
+                  itemBuilder: (_, i) => ListingImage(source: photos[i]),
+                ),
+              ),
+              if (photos.length > 1)
+                _PageDots(count: photos.length, active: _photoIndex),
+              Padding(
+                padding: AppSpacing.screenPadding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (listing.isSold)
+                      const Chip(
+                        label: Text('SOLD'),
+                        backgroundColor: AppColors.soldBadge,
+                        labelStyle: TextStyle(color: Colors.white),
+                      ),
+                    Text(listing.title, style: AppTextStyles.heading),
+                    AppSpacing.gapXs,
+                    Text(
+                      Formatters.price(listing.price),
+                      style: AppTextStyles.priceLarge,
+                    ),
+                    Text(
+                      '${listing.category.label} · posted '
+                      '${Formatters.timeAgo(listing.createdAt).toLowerCase()}',
+                      style: AppTextStyles.caption,
+                    ),
+                    AppSpacing.gapLg,
+                    const Text(
+                      'Description',
+                      style: AppTextStyles.sectionLabel,
+                    ),
+                    AppSpacing.gapXs,
+                    Text(
+                      listing.description.isEmpty
+                          ? 'No description.'
+                          : listing.description,
+                      style: AppTextStyles.body,
+                    ),
+                    AppSpacing.gapLg,
+                    const Text('Seller', style: AppTextStyles.sectionLabel),
+                    Card(
+                      child: Padding(
+                        padding: AppSpacing.cardPadding,
+                        child: Column(
+                          children: [
+                            InfoRow(
+                              icon: Icons.person_outline,
+                              label: 'Name',
+                              value: listing.seller.name,
+                            ),
+                            if (listing.seller.phone != null)
+                              InfoRow(
+                                icon: Icons.phone_outlined,
+                                label: 'Phone',
+                                value: listing.seller.phone!,
+                              ),
+                            InfoRow(
+                              icon: Icons.email_outlined,
+                              label: 'Email',
+                              value: listing.seller.email,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    AppSpacing.gapLg,
+                    if (!isMine && !listing.isSold)
+                      FilledButton.icon(
+                        onPressed: () => _showContactSheet(listing),
+                        icon: const Icon(Icons.chat_bubble_outline),
+                        label: const Text('Contact seller'),
+                      ),
+                    if (isMine)
+                      const Text(
+                        'This is your listing. Use the edit button to change it.',
+                        style: AppTextStyles.caption,
+                      ),
+                    AppSpacing.gapLg,
+                  ],
+                ),
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
