@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Listing categories from the Step 1 proposal.
+/// Listing categories from the Step 1 proposal. These are fixed content,
+/// so they stay in code; Firestore stores only the [name] (e.g. "books").
 enum ListingCategory {
   books('Books', Icons.menu_book),
   electronics('Electronics', Icons.headphones),
@@ -12,4 +13,12 @@ enum ListingCategory {
 
   final String label;
   final IconData icon;
+
+  /// Unknown or missing values fall back to [other] instead of crashing.
+  static ListingCategory fromName(Object? name) {
+    for (final c in values) {
+      if (c.name == name) return c;
+    }
+    return other;
+  }
 }
